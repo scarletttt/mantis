@@ -1063,6 +1063,38 @@ def create_classifier(node_id: str, routes: list[str], max_visits: int = 1):
             except Exception:
                 pass
 
+        # Environment and setup failures never reached a sink. Record them as
+        # not_attempted even if the model emitted failed_repro, and mark the
+        # campaign retry-eligible. Static-only is an explicit skip: the route
+        # stays not_attempted, but the campaign is not queued for --resume.
+        if "repro" in node_id:
+            try:
+                from core.context import current_run_context
+                from tools.sandbox_tools import _has_dynamic_sandbox
+
+                rc_repro = current_run_context.get()
+                if rc_repro is not None:
+                    ev_map = getattr(rc_repro, "finding_evidence", None) or {}
+                    any_reproduced = any(
+                        isinstance(v, dict) and v.get("reproduced") for v in ev_map.values()
+                    )
+                    setup_failed = bool(getattr(rc_repro, "repro_setup_failure", False))
+                    dynamic = _has_dynamic_sandbox(rc_repro)
+                    if dynamic and not any_reproduced and (
+                        setup_failed or route == "not_attempted"
+                    ):
+                        if route != "success":
+                            if route != "not_attempted":
+                                print(
+                                    f"[REPRO] {node_id}: environment or setup failure; "
+                                    "recording not_attempted so --resume can retry.",
+                                    file=sys.stderr,
+                                )
+                            route = "not_attempted"
+                            rc_repro.repro_retry_eligible = True
+            except Exception:
+                pass
+
         if route and route in routes:
             return adk.Event(output=node_input, state=state_out, route=route)
 
@@ -3827,7 +3859,7 @@ def _make_static_skip_before_agent_callback(
                     pass
             if emit_repro_verdict:
                 verdict_text = json.dumps({
-                    "route": "failed_repro",
+                    "route": "not_attempted",
                     "reason": f"[{node_id}] Skipped dynamic reproduction in static-only sandbox mode.",
                 })
                 _store_callback_state_value(callback_context, "verdict", verdict_text)

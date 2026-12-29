@@ -1629,7 +1629,7 @@ Claims a scanner verified it.
         req.contents = [types.Content(role="user", parts=[types.Part.from_text(text="Reproduce finding 1")])]
         ResilientLiteLlm._inject_stage_turn_reminder(req)
         self.assertIn("[STAGE TURN REMINDER - ReproVerdict]", req.config.system_instruction)
-        self.assertIn('"route": "success" | "failed_repro"', req.config.system_instruction)
+        self.assertIn('"route": "success" | "failed_repro" | "not_attempted"', req.config.system_instruction)
         self.assertEqual(req.contents[0].parts[0].text, "Reproduce finding 1", "messages untouched")
         turn1_instruction = req.config.system_instruction
 
@@ -1721,7 +1721,7 @@ Claims a scanner verified it.
             # First attempt: returns SANDBOX-UNAVAILABLE with guidance to stop
             res1 = await run_sandbox("python3 poc.py")
             self.assertIn("SANDBOX-UNAVAILABLE", res1)
-            self.assertIn("failed_repro", res1)
+            self.assertIn("not_attempted", res1)
 
             # Second attempt: warning
             res2 = await run_sandbox("python3 poc.py")
@@ -1730,7 +1730,7 @@ Claims a scanner verified it.
             # Third attempt: hard blocked
             res3 = await run_sandbox("python3 poc.py")
             self.assertIn("ERROR: Sandbox execution permanently blocked in static-only mode", res3)
-            self.assertIn("failed_repro", res3)
+            self.assertIn("not_attempted", res3)
 
             # apply_patch returns clean static error
             patch_res = await apply_patch("diff content")

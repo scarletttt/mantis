@@ -6143,6 +6143,22 @@ async def pipeline(
                 empty_ends = int(
                     (budget_ctrl.spend_snapshot().get("requests") or {}).get("empty_turn_ends", 0)
                 )
+                # Environment or setup failure stopped dynamic reproduction
+                # before any sink was reached. The verdict is not_attempted:
+                # mark the campaign failed so --resume retries it after the
+                # operator configures the sandbox, instead of treating the
+                # unfinished reproduction as a completed campaign.
+                if getattr(branch_ctx, "repro_retry_eligible", False):
+                    task_failed = True
+                    repro_reason = str(
+                        getattr(branch_ctx, "repro_setup_reason", "") or ""
+                    ).strip() or "environment or setup failure"
+                    print(
+                        f"\n[REPRO] '{scan_item}': dynamic reproduction was not attempted "
+                        f"({repro_reason}). Configure the sandbox environment, then continue "
+                        "this run with --resume.",
+                        file=sys.stderr,
+                    )
                 # A campaign whose upstream stream yielded 0 tokens and 0 billed
                 # LLM calls before exhausting empty-turn retries never executed a
                 # single model turn: mark failed so --resume retries it cleanly.
@@ -6202,6 +6218,8 @@ async def pipeline(
                 # costs, and averaging truncated runs in would bias every future
                 # estimate downward, making the next run plan a scan it cannot finish.
                 spend_meta: dict[str, Any] = {"failed": bool(task_failed), "depth": int(resolved_depth)}
+                if getattr(branch_ctx, "repro_retry_eligible", False):
+                    spend_meta["repro_not_attempted"] = True
                 # The reasoning part of this campaign's output tokens. Unlike
                 # tokens, it is not carried over from before a --resume pause,
                 # so a resumed campaign reports this process's share only.

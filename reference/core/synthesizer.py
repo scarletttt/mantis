@@ -127,7 +127,7 @@ A valid workflow JSON has the following top-level structure:
    - "output_schema": (Optional) Pydantic structured output model for classifier routing:
      * "ReviewVerdict": emits {"route": "confirmed" | "false_positive", "reason": "..."}
      * "CriticVerdict": emits {"route": "viable" | "non_viable", "reason": "..."}
-     * "ReproVerdict": emits {"route": "success" | "failed_repro", "reason": "..."}
+     * "ReproVerdict": emits {"route": "success" | "failed_repro" | "not_attempted", "reason": "..."}
    - "output_key": State key to store verdict (must be "verdict" when output_schema is specified).
    - "on_enter_status": (Optional) Monotonic database state stamp ("static_confirmed" or "dynamic_confirmed").
 

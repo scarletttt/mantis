@@ -650,6 +650,14 @@ def _row_unexamined(metadata_json: Any) -> bool:
     return isinstance(meta, dict) and bool(meta.get("unexamined"))
 
 
+def _row_repro_not_attempted(metadata_json: Any) -> bool:
+    try:
+        meta = json.loads(metadata_json or "{}")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(meta, dict) and bool(meta.get("repro_not_attempted"))
+
+
 def _row_deleted_only(metadata_json: Any) -> bool:
     try:
         meta = json.loads(metadata_json or "{}")
@@ -1396,6 +1404,8 @@ def run_ledger(db_path: str, run_id: str) -> Optional[dict]:
                     entry["unexamined"] = True
                 if _row_deleted_only(metadata_json):
                     entry["deleted_only"] = True
+                if _row_repro_not_attempted(metadata_json):
+                    entry["repro_not_attempted"] = True
                 _attach_fallback_meta(entry, metadata_json)
                 out[t] = entry
         return out
@@ -1440,6 +1450,8 @@ def run_pass_ledger(db_path: str, run_id: str) -> Optional[dict[tuple[str, int],
                     entry["unexamined"] = True
                 if _row_deleted_only(metadata_json):
                     entry["deleted_only"] = True
+                if _row_repro_not_attempted(metadata_json):
+                    entry["repro_not_attempted"] = True
                 _attach_fallback_meta(entry, metadata_json)
                 out[(t, p_idx)] = entry
         return out

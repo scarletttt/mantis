@@ -4430,7 +4430,7 @@ class ResilientLiteLlm(LiteLlm):
         if schema_cls is not None:
             schema_name = getattr(schema_cls, "__name__", str(schema_cls))
             if schema_name == "ReproVerdict":
-                hint = '{"route": "success" | "failed_repro", "reason": "<explanation>"}'
+                hint = '{"route": "success" | "failed_repro" | "not_attempted", "reason": "<explanation>"}'
             elif schema_name in ("ReviewVerdict", "ExtendedReviewVerdict"):
                 # Per-finding verdicts (P6): the hint shows the optional
                 # finding_verdicts list so the reviewer judges each finding id

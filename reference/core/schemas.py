@@ -377,7 +377,7 @@ class CriticVerdict(BaseModel):
 class ReproVerdict(BaseModel):
     """Structured verdict for reproducer classifier routing."""
     model_config = ConfigDict(extra="ignore")
-    route: Literal['success', 'failed_repro']
+    route: Literal['success', 'failed_repro', 'not_attempted']
     reason: str = Field(description='One sentence describing what was executed and observed.')
 
 class ThreatModel(BaseModel):

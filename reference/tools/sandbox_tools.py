@@ -682,6 +682,66 @@ def _inconclusive_poc_reason(
     return None
 
 
+def note_repro_environment_failure(
+    output: str,
+    exit_code: int = 127,
+    timed_out: bool = False,
+) -> None:
+    """Records a reproducer setup failure so the verdict can stay retry-eligible.
+
+    Timeouts are not setup failures: a hang can be the bug under test.
+    """
+    ctx = current_run_context.get()
+    if ctx is None:
+        return
+    active = str(getattr(ctx, "active_node", "") or "")
+    if not (active == "reproducer" or active.startswith("reproducer")):
+        return
+    if timed_out:
+        return
+    try:
+        code = int(exit_code)
+    except (TypeError, ValueError):
+        code = 1
+    text = str(output or "")
+    reason = ""
+    if code in (126, 127):
+        reason = f"command/interpreter not found or not executable (exit={code})"
+    else:
+        for marker in (
+            "SANDBOX-UNAVAILABLE",
+            "SANDBOX-ERROR",
+            "command not found",
+            "executable file not found",
+            "cannot find module",
+            "cannot find package",
+            "SETUP FAILURE",
+            "SETUP_FAILURE",
+        ):
+            if marker in text:
+                reason = f"environment or setup failure ({marker})"
+                break
+    if not reason:
+        return
+    ctx.repro_setup_failure = True
+    if not str(getattr(ctx, "repro_setup_reason", "") or ""):
+        ctx.repro_setup_reason = str(reason)[:300]
+
+
+def note_repro_environment_failure_from_transcript(transcript: str, timed_out: bool = False) -> None:
+    """Parses a ``run_sandbox`` transcript and records a reproducer setup failure."""
+    exit_code = 127
+    output = str(transcript or "")
+    if output.startswith("exit="):
+        head, _, body = output.partition("\n")
+        try:
+            exit_code = int(head.split("=", 1)[1].strip())
+        except (TypeError, ValueError, IndexError):
+            exit_code = 127
+        output = body
+    note_repro_environment_failure(output, exit_code, timed_out=timed_out)
+
+
 def poc_ran(
     output: str,
     exit_code: int,
@@ -769,8 +829,8 @@ async def _run_sandbox_internal(command: str, *, note_evidence: bool = True) -> 
                         f"SANDBOX-UNAVAILABLE: ERROR: Sandbox execution permanently blocked in static-only mode (attempt {ctx.static_sandbox_attempts}). "
                         f"Dynamic execution is disabled. Do NOT call run_sandbox again. "
                         f"STOP calling tools immediately and submit your stage verdict using the 'set_model_response' tool "
-                        f"(e.g. set_model_response(route='failed_repro', reason='Dynamic execution disabled in static-only mode')) "
-                        f"or as structured JSON text (e.g. {{\"route\": \"failed_repro\", \"reason\": \"Dynamic execution disabled in static-only mode\"}}) "
+                        f"(e.g. set_model_response(route='not_attempted', reason='Dynamic execution disabled in static-only mode')) "
+                        f"or as structured JSON text (e.g. {{\"route\": \"not_attempted\", \"reason\": \"Dynamic execution disabled in static-only mode\"}}) "
                         f"in your model response to conclude this stage."
                     ), False
                 return (
@@ -785,7 +845,7 @@ async def _run_sandbox_internal(command: str, *, note_evidence: bool = True) -> 
                     "Do NOT retry running sandbox commands. In static-only mode, dynamic execution cannot be run. "
                     "Please update candidate findings in workspace/findings/ with repro_status='not_attempted', "
                     "STOP calling tools immediately, and submit your stage verdict using the 'set_model_response' tool "
-                    "or as structured JSON text (e.g. {\"route\": \"failed_repro\", \"reason\": \"Dynamic execution disabled in static-only mode\"}) "
+                    "or as structured JSON text (e.g. {\"route\": \"not_attempted\", \"reason\": \"Dynamic execution disabled in static-only mode\"}) "
                     "in your model response."
                 ), False
             return (
@@ -809,7 +869,7 @@ async def _run_sandbox_internal(command: str, *, note_evidence: bool = True) -> 
                             f"SANDBOX-UNAVAILABLE: ERROR: Sandbox execution permanently blocked (sandbox unavailable, attempt {ctx.static_sandbox_attempts}). "
                             f"Dynamic execution is disabled. Do NOT call run_sandbox again. "
                             f"STOP calling tools immediately and submit your stage verdict using the 'set_model_response' tool "
-                            f"or as structured JSON text (e.g. {{\"route\": \"failed_repro\", \"reason\": \"Sandbox unavailable\"}}) "
+                            f"or as structured JSON text (e.g. {{\"route\": \"not_attempted\", \"reason\": \"Sandbox unavailable\"}}) "
                             f"in your model response to conclude this stage."
                         ), False
                     return (
@@ -836,7 +896,7 @@ async def _run_sandbox_internal(command: str, *, note_evidence: bool = True) -> 
                             f"SANDBOX-UNAVAILABLE: ERROR: Sandbox execution permanently blocked (sandbox unavailable, attempt {ctx.static_sandbox_attempts}). "
                             f"Dynamic execution is disabled. Do NOT call run_sandbox again. "
                             f"STOP calling tools immediately and submit your stage verdict using the 'set_model_response' tool "
-                            f"or as structured JSON text (e.g. {{\"route\": \"failed_repro\", \"reason\": \"Sandbox unavailable\"}}) "
+                            f"or as structured JSON text (e.g. {{\"route\": \"not_attempted\", \"reason\": \"Sandbox unavailable\"}}) "
                             f"in your model response to conclude this stage."
                         ), False
                     return (
@@ -860,7 +920,8 @@ async def _run_sandbox_internal(command: str, *, note_evidence: bool = True) -> 
 
 async def run_sandbox(command: str) -> str:
     """Executes a command securely inside the configured sandbox. Use this to compile or run the reproduction script."""
-    out, _timed_out = await _run_sandbox_internal(command)
+    out, timed_out = await _run_sandbox_internal(command)
+    note_repro_environment_failure_from_transcript(out, timed_out=timed_out)
     return out
 
 
@@ -919,6 +980,7 @@ async def run_sandbox_with_evidence(
         )
 
     raw_res, timed_out = await _run_sandbox_internal(command, note_evidence=False)
+    note_repro_environment_failure_from_transcript(raw_res, timed_out=timed_out)
     exit_code = 127
     output = raw_res
 

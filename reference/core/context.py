@@ -148,6 +148,13 @@ class RunContext:
     # polluting `sandbox_executed` / `dynamic_confirmed` completion stamps.
     patch_applied: Optional[bool] = None
     bare_sandbox_crash_seen: bool = False
+    # Dynamic reproduction stopped because the guest could not run the target
+    # (missing toolchain, exit 127, sandbox unavailable). The repro classifier
+    # rewrites that campaign verdict to `not_attempted` and sets
+    # `repro_retry_eligible` so `--resume` scans the campaign again.
+    repro_setup_failure: bool = False
+    repro_setup_reason: str = ""
+    repro_retry_eligible: bool = False
     # In `--scan-mode changed`, IDs of open confirmed prior findings touching
     # this campaign's scope (for `list_prior_findings`, `findings_gate`, and
     # ownership checks in `record_regression_check`). `None` outside active

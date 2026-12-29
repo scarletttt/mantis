@@ -277,12 +277,14 @@ STAGE_PROMPTS: Final[dict[str, str]] = {
         "`failed_repro` with the reason 'Mitigated by runtime: <safeguard> (<component and version>)', so the "
         "report says exploitability depends on the deployed version. Do not disable, downgrade or monkeypatch "
         "the safeguard.\n"
-        "- Setup failures (missing module/file, exit 127, sandbox unavailable) stay retry-eligible: report them "
-        "as setup failures. Sandboxes have no network; do not run apt-get or query registries.\n"
+        "- Setup and environment failures (missing compiler or module, exit 127, sandbox unavailable, "
+        "the target never started) are not a negative reproduction: the sink was never reached. "
+        "Report them as setup failures. Sandboxes have no network; do not run apt-get or query registries.\n"
         + TRUNCATION_RULE
         + "- Conclude by emitting a structured ReproVerdict covering the campaign:\n"
         '  - {"route": "success", "reason": "<which findings reached their sink through which entry point, per the tool\'s evidence_reason>"} if at least one finding has Tier-3 reached-sink evidence.\n'
-        '  - {"route": "failed_repro", "reason": "<per finding: the tier reached, where the payload stopped, or the setup failure>"} otherwise, including when the sandbox is static-only.'
+        '  - {"route": "not_attempted", "reason": "<the missing tool, exit 127, or sandbox failure that stopped every finding before its sink>"} when no finding reached a sink because the environment could not run the target. This route stays retry-eligible.\n'
+        '  - {"route": "failed_repro", "reason": "<per finding: the tier reached and where the payload stopped>"} only when the target actually ran and the bug did not fire.'
     ),
     "chainer": (
         "You are the Exploit Chainer stage in the Mantis security review pipeline.\n"

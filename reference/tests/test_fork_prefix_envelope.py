@@ -567,7 +567,7 @@ class TestForkPrefixEnvelope(unittest.IsolatedAsyncioTestCase):
         agents = _iter_workflow_agents(workflow)
 
         # Static-only skip: neither history nor reproducer made any LLM calls.
-        # The reproducer's "failed_repro" verdict replaced critic's stale "viable",
+        # The reproducer's "not_attempted" verdict replaced critic's stale "viable",
         # so repro_classifier routed to the fallback (no chainer/patcher) and then
         # consumed the single-use state["verdict"].
         self.assertNotIn("history", rec.requests_by_stage)
